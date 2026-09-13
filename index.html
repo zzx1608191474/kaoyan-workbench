@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'" />
+  <title>考研工作台</title>
+  <link rel="stylesheet" href="renderer/style.css" />
+</head>
+<body>
+  <div id="error-banner" class="error-banner" hidden></div>
+  <div id="app">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">研</div>
+        <div class="brand-text">
+          <div class="brand-name">考研工作台</div>
+          <div class="brand-sub" id="brand-sub">按你的目标，每天自动排任务</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="today"><span class="nav-ico">☀️</span>今日</button>
+        <button class="nav-item" data-view="timetable"><span class="nav-ico">⏱️</span>时间表</button>
+        <button class="nav-item" data-view="review"><span class="nav-ico">📈</span>回顾</button>
+        <button class="nav-item" data-view="roadmap"><span class="nav-ico">🏆</span>路线</button>
+        <button class="nav-item" data-view="goals"><span class="nav-ico">🎯</span>目标</button>
+        <button class="nav-item" data-view="photo"><span class="nav-ico">📷</span>拍照</button>
+        <button class="nav-item" data-view="profile"><span class="nav-ico">👤</span>资料</button>
+        <button class="nav-item" data-view="settings"><span class="nav-ico">⚙️</span>设置</button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sync-status" id="sync-status">
+          <span class="dot"></span><span id="sync-text">本地模式</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-sync-now" title="手动同步">立即同步</button>
+      </div>
+    </aside>
+
+    <!-- 主内容 -->
+    <main class="main">
+      <section class="view active" id="view-today"></section>
+      <section class="view" id="view-timetable"></section>
+      <section class="view" id="view-review"></section>
+      <section class="view" id="view-roadmap"></section>
+      <section class="view" id="view-goals"></section>
+      <section class="view" id="view-photo"></section>
+      <section class="view" id="view-profile"></section>
+      <section class="view" id="view-settings"></section>
+    </main>
+  </div>
+
+  <!-- 弹窗 -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <!-- 轻提示 -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="renderer/store.js"></script>
+  <script src="renderer/engine/tasks.js"></script>
+  <script src="renderer/engine/library.js"></script>
+  <script src="renderer/engine/roadmap.js"></script>
+  <script src="renderer/engine/ai.js"></script>
+  <script src="renderer/engine/sync.js"></script>
+  <script src="renderer/views/today.js"></script>
+  <script src="renderer/views/timetable.js"></script>
+  <script src="renderer/views/review.js"></script>
+  <script src="renderer/views/roadmap.js"></script>
+  <script src="renderer/views/goals.js"></script>
+  <script src="renderer/views/photo.js"></script>
+  <script src="renderer/views/profile.js"></script>
+  <script src="renderer/views/settings.js"></script>
+  <script src="renderer/app.js"></script>
+</body>
+</html>

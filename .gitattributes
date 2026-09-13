@@ -1,0 +1,17 @@
+# 统一换行符，避免跨平台克隆后脚本/代码出错
+* text=auto
+
+# Windows 批处理必须用 CRLF，否则中文和命令会乱
+*.bat text eol=crlf
+
+# 源码统一 LF
+*.js  text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.md  text eol=lf
+*.sql text eol=lf
+
+# 二进制文件不做换行符转换
+*.png binary
+*.ico binary

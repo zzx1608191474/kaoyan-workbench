@@ -1,0 +1,18 @@
+{
+  "name": "kaoyan-workbench",
+  "productName": "考研工作台",
+  "version": "1.0.0",
+  "description": "考研备考工作台：按科目与备考阶段自动排每日任务、时间表、总结与 AI 智能规划（离线优先）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "you",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "dependencies": {
+    "tesseract.js": "^7.0.0"
+  }
+}
