@@ -158,12 +158,25 @@
 
 ---
 
-## 六、数据与说明
+## 六、在安卓平板上使用（离线 PWA + Supabase 同步）
+
+本项目已内置浏览器适配层（`renderer/web-api.js`）、PWA 清单（`manifest.json`）和离线缓存（`sw.js`），**无需构建、无需打包 APK**：
+
+1. **配置 Supabase 云同步**：在 [supabase.com](https://supabase.com) 新建项目，SQL Editor 运行 [supabase/schema.sql](supabase/schema.sql)；在电脑版「设置 → 多设备云同步」填入 `Project URL` 和 `anon public key` 并点一次「测试同步」，把现有数据上传云端。
+2. **托管静态页面**（三选一，免费、免构建）：
+   - **Cloudflare Pages / Vercel / GitHub Pages**：直接连接本仓库，根目录发布，构建命令留空（`data/` 已在 `.gitignore`，不会上传本地隐私数据）。
+   - 如果尚未推送到远端仓库，也可以用任意静态托管直接上传项目文件（排除 `data/`、`node_modules/`）。
+3. **安卓平板安装**：用 Chrome / Edge 打开部署后的 `https://...` 网址 → 点浏览器菜单 → **「安装应用 / 添加到主屏幕」**，即可像原生 App 一样全屏打开、在图书馆断网离线使用。
+4. **首次同步**：在平板引导页点「去设置页配置」，填入同一个 Supabase `Project URL` 和 `anon public key` → 点「测试同步」，会自动拉取电脑上的全部任务、章节进度、规划对话和设置；AI 功能如需在平板上使用，填入 DeepSeek API Key 即可。
+
+> 说明：平板网页版的本地数据保存在浏览器 `localStorage` 中，建议开启 Supabase 同步或在「设置 → 数据」定期导出 JSON 备份；拍照 OCR 首次在平板使用时需联网加载 `tesseract.js` 引擎。
+
+## 七、数据与说明
 
 - 所有数据离线存在项目目录下的 `data/store.json`（已加入 `.gitignore`，不会随代码提交），退出自动保存、原子写入，可随时在「设置 → 数据」导出/导入备份。
 - OCR 首次识别会自动联网下载中英文模型到 `data/ocr-cache/`（约十几 MB），之后走缓存、可离线。
 - 本项目数据自包含，与其它学习类应用互不影响。
 
-## 七、开源许可
+## 八、开源许可
 
 本项目采用 [MIT License](LICENSE) 开源，欢迎 Star、Fork 和提 Issue/PR。

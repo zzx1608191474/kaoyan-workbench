@@ -37,7 +37,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-#app { display: flex; height: 100vh; overflow: hidden; }
+#app { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 
 /* 顶部错误横幅：任何渲染报错都显示出来，支持手动关闭 */
 .error-banner {
@@ -472,3 +472,85 @@ html, body {
 
 /* ---------- 个人资料 ---------- */
 .profile-goal { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+
+/* ---------- 平板 / 移动端响应式（Android PWA 横竖屏与触控优化） ---------- */
+@media (max-width: 900px) {
+  #app { flex-direction: column; }
+  .sidebar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 60;
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-right: none;
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 12px rgba(16, 24, 40, 0.06);
+  }
+  .brand { display: none; }
+  .sidebar-foot {
+    margin: 0 0 0 6px;
+    padding: 0 0 0 6px;
+    border-top: none;
+    border-left: 1px solid var(--border);
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .sync-status #sync-text { display: none; }
+  .sidebar-foot #btn-sync-now { padding: 4px 8px; font-size: 11px; white-space: nowrap; min-height: 30px; }
+  .nav {
+    flex-direction: row;
+    width: 100%;
+    gap: 2px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-item {
+    flex: 1 0 auto;
+    min-width: 58px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 8px;
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .nav-ico { width: auto; font-size: 16px; line-height: 1.2; }
+  .main {
+    width: 100%;
+    padding: 16px 14px calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .page-head { gap: 10px; margin-bottom: 14px; }
+  .page-title { font-size: 20px; }
+  .card { padding: 14px 15px; }
+  .task-check { width: 26px; height: 26px; border-radius: 8px; }
+  .tl-row { flex-wrap: wrap; gap: 8px; }
+  .tl-time { width: auto; }
+  .tl-row .task-check { width: 22px; height: 22px; }
+  .btn { min-height: 38px; padding: 8px 13px; }
+  .btn-sm { min-height: 32px; padding: 5px 10px; }
+  .plan-edit-head { display: none; }
+  .plan-edit-row { grid-template-columns: 1fr 90px 72px 42px; }
+  .modal-backdrop { padding: 10px; align-items: flex-end; }
+  .modal {
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 16px 16px 12px 12px;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); }
+}
+
+@media (max-width: 520px) {
+  .plan-edit-row { grid-template-columns: 1fr 1fr; }
+  .plan-edit-row [data-title] { grid-column: 1 / -1; }
+  .plan-constraints { gap: 8px; }
+  .focus-timer-bar, .stage-next-banner { align-items: flex-start; }
+}

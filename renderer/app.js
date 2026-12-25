@@ -52,6 +52,13 @@
       setInterval(() => WB.engine.sync.syncNow(), 60 * 1000);
     }
     window.addEventListener('beforeunload', () => WB.save(true));
+
+    // Web / Android PWA 模式下注册 Service Worker，支持离线打开
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('[sw] register failed:', err && err.message);
+      });
+    }
   }
 
   init().catch(err => {
