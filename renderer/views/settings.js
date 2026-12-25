@@ -100,6 +100,11 @@ alter table tasks add column if not exists difficulty text;
 alter table tasks add column if not exists actual_min int default 0;
 alter table events add column if not exists task_id uuid;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table
+  profiles, core_tasks, tasks, day_logs, events, schedule, app_state
+to anon, authenticated;
+
 alter table profiles enable row level security;
 alter table core_tasks enable row level security;
 alter table tasks enable row level security;
@@ -209,7 +214,7 @@ create policy "anon_all_app_state" on app_state for all using (true) with check 
       if (!WB.engine.sync.isConfigured()) { WB.toast('请先填写 Project URL 和 anon key', true); return; }
       await WB.engine.sync.syncNow();
       const ok = WB._syncState === 'online';
-      WB.toast(ok ? '同步成功 ✅' : '同步失败，请检查 URL / key 和网络', !ok);
+      WB.toast(ok ? '同步成功 ✅' : ('同步失败：' + (WB._lastSyncError || '请检查 URL / key 和网络')), !ok);
     };
 
     document.getElementById('btn-save-ai').onclick = () => {

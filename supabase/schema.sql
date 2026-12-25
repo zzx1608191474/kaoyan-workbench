@@ -100,6 +100,12 @@ alter table tasks add column if not exists difficulty text;
 alter table tasks add column if not exists actual_min int default 0;
 alter table events add column if not exists task_id uuid;
 
+-- 授权 Data API（anon 角色）访问各表（兼容 Supabase 新建项目默认关闭自动授权的情况）
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table
+  profiles, core_tasks, tasks, day_logs, events, schedule, app_state
+to anon, authenticated;
+
 -- 宽松 RLS：个人项目可后续改用 auth.uid() 加固
 alter table profiles enable row level security;
 alter table core_tasks enable row level security;

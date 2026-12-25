@@ -34,6 +34,7 @@ WB.engine.sync = {
       }
       WB.state.meta.lastSyncAt = WB.now();
       WB._syncState = 'online';
+      WB._lastSyncError = '';
       WB.updateSyncStatus();
       // 避免后台同步打断正在输入文本框/总结/OCR 的用户
       const activeTag = document.activeElement && document.activeElement.tagName;
@@ -42,7 +43,8 @@ WB.engine.sync = {
       else WB.save();
     } catch (err) {
       WB._syncState = 'error';
-      console.error('sync error:', err && err.message);
+      WB._lastSyncError = (err && err.message) || String(err || '未知错误');
+      console.error('sync error:', WB._lastSyncError);
       WB.updateSyncStatus();
     }
   },
