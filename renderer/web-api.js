@@ -189,11 +189,8 @@
       const { url, anonKey } = config || {};
       if (!url || !anonKey) throw new Error('未配置 Supabase');
       const base = url.replace(/\/+$/, '');
-      const headers = {
-        'apikey': anonKey,
-        'Authorization': 'Bearer ' + anonKey,
-        'Content-Type': 'application/json'
-      };
+      const headers = { 'apikey': anonKey, 'Content-Type': 'application/json' };
+      if (!String(anonKey).startsWith('sb_')) headers['Authorization'] = 'Bearer ' + anonKey;
       const tables = ['profiles', 'core_tasks', 'tasks', 'day_logs', 'events', 'schedule', 'app_state'];
       const result = {};
       for (const t of tables) {
@@ -213,10 +210,10 @@
       const base = url.replace(/\/+$/, '');
       const headers = {
         'apikey': anonKey,
-        'Authorization': 'Bearer ' + anonKey,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       };
+      if (!String(anonKey).startsWith('sb_')) headers['Authorization'] = 'Bearer ' + anonKey;
       for (const [table, list] of Object.entries(rows || {})) {
         if (!list || list.length === 0) continue;
         const res = await fetch(base + '/rest/v1/' + table, {

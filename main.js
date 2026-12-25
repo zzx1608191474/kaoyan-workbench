@@ -283,16 +283,25 @@ ipcMain.handle('ai:chat', async (_event, { config, messages, format }) => {
   throw new Error('AI 接口没有返回内容');
 });
 
+function supabaseHeaders(anonKey, extra = {}) {
+  const headers = {
+    'apikey': anonKey,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+  // 新版 sb_publishable_ / sb_secret_ 不是 JWT，不能放进 Authorization: Bearer
+  if (!String(anonKey || '').startsWith('sb_')) {
+    headers['Authorization'] = 'Bearer ' + anonKey;
+  }
+  return headers;
+}
+
 // Supabase 拉取（返回各表全部行）
 ipcMain.handle('supabase:pull', async (e, config) => {
   const { url, anonKey } = config;
   if (!url || !anonKey) throw new Error('未配置 Supabase');
   const base = url.replace(/\/+$/, '');
-  const headers = {
-    'apikey': anonKey,
-    'Authorization': 'Bearer ' + anonKey,
-    'Content-Type': 'application/json'
-  };
+  const headers = supabaseHeaders(anonKey);
   const tables = ['profiles', 'core_tasks', 'tasks', 'day_logs', 'events', 'schedule', 'app_state'];
   const result = {};
   for (const t of tables) {
@@ -311,12 +320,7 @@ ipcMain.handle('supabase:push', async (e, { config, rows }) => {
   const { url, anonKey } = config;
   if (!url || !anonKey) throw new Error('未配置 Supabase');
   const base = url.replace(/\/+$/, '');
-  const headers = {
-    'apikey': anonKey,
-    'Authorization': 'Bearer ' + anonKey,
-    'Content-Type': 'application/json',
-    'Prefer': 'resolution=merge-duplicates'
-  };
+  const headers = supabaseHeaders(anonKey, { 'Prefer': 'resolution=merge-duplicates' });
   for (const [table, list] of Object.entries(rows)) {
     if (!list || list.length === 0) continue;
     const res = await fetch(base + '/rest/v1/' + table, {

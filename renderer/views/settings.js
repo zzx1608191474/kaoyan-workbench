@@ -153,7 +153,7 @@ create policy "anon_all_app_state" on app_state for all using (true) with check 
           </div>
         </details>
         <div class="field"><label>Project URL</label><input type="text" class="input" id="sup-url" value="${WB.escape(sup.url)}" placeholder="https://xxxx.supabase.co"></div>
-        <div class="field"><label>anon public key</label><input type="password" class="input" id="sup-key" value="${WB.escape(sup.anonKey)}" placeholder="eyJ..."></div>
+        <div class="field"><label>Publishable key / anon key</label><input type="password" class="input" id="sup-key" value="${WB.escape(sup.anonKey)}" placeholder="sb_publishable_... 或 eyJ..."></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary" id="btn-save-sup">保存</button>
           <button class="btn" id="btn-test-sup">测试同步</button>
