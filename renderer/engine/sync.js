@@ -14,7 +14,8 @@ WB.engine.sync = {
       const remote = await window.api.supabasePull(cfg);
       const firstSync = !WB.state.meta.lastSyncAt;
       let changed = false;
-      if (firstSync && this._remoteHasData(remote)) {
+      const sameProfile = !!(WB.state.profile && remote.profiles && remote.profiles.some(p => p && p.id === WB.state.profile.id));
+      if (firstSync && this._remoteHasData(remote) && !sameProfile) {
         this._adoptRemote(remote);
         changed = true;
       } else {
@@ -59,15 +60,15 @@ WB.engine.sync = {
     ));
   },
 
-  // 首次同步且云端已有数据：以云端为准（避免两台设备各自种子数据重复）
+  // 首次同步且云端已有数据：以云端为准（但绝不用空数组覆盖本地已有数据）
   _adoptRemote(remote) {
     const st = WB.state;
     if (remote.profiles && remote.profiles.length) st.profile = MAPS.profiles.toLocal(remote.profiles[0]);
-    if (remote.core_tasks) st.coreTasks = remote.core_tasks.map(MAPS.coreTasks.toLocal);
-    if (remote.tasks) st.tasks = remote.tasks.map(MAPS.tasks.toLocal);
-    if (remote.day_logs) st.dayLogs = remote.day_logs.map(MAPS.dayLogs.toLocal);
-    if (remote.events) st.events = remote.events.map(MAPS.events.toLocal);
-    if (remote.schedule) st.schedule = remote.schedule.map(MAPS.schedule.toLocal);
+    if (remote.core_tasks && remote.core_tasks.length) st.coreTasks = remote.core_tasks.map(MAPS.coreTasks.toLocal);
+    if (remote.tasks && remote.tasks.length) st.tasks = remote.tasks.map(MAPS.tasks.toLocal);
+    if (remote.day_logs && remote.day_logs.length) st.dayLogs = remote.day_logs.map(MAPS.dayLogs.toLocal);
+    if (remote.events && remote.events.length) st.events = remote.events.map(MAPS.events.toLocal);
+    if (remote.schedule && remote.schedule.length) st.schedule = remote.schedule.map(MAPS.schedule.toLocal);
     if (Array.isArray(remote.app_state)) {
       for (const row of remote.app_state) this._applyAppStateRow(row);
     }
