@@ -35,8 +35,13 @@ create table if not exists tasks (
   title text,
   category text,
   priority int default 1,
-  core_id uuid,
+  core_id text,
+  chapter_id text,
+  chapter_stage text,
+  q_type text,
+  difficulty text,
   est_min int default 60,
+  actual_min int default 0,
   done boolean default false,
   dropped boolean default false,
   "order" int default 0,
@@ -61,6 +66,7 @@ create table if not exists events (
   "end" text,
   title text,
   type text,
+  task_id uuid,
   color text,
   done boolean default false,
   updated_at bigint default 0
@@ -76,6 +82,24 @@ create table if not exists schedule (
   updated_at bigint default 0
 );
 
+create table if not exists app_state (
+  key text primary key,
+  profile_id uuid,
+  value jsonb,
+  updated_at bigint default 0
+);
+
+-- 兼容旧表：补齐新增列
+alter table profiles add column if not exists scores jsonb;
+alter table profiles add column if not exists weak_points jsonb;
+alter table tasks alter column core_id type text using core_id::text;
+alter table tasks add column if not exists chapter_id text;
+alter table tasks add column if not exists chapter_stage text;
+alter table tasks add column if not exists q_type text;
+alter table tasks add column if not exists difficulty text;
+alter table tasks add column if not exists actual_min int default 0;
+alter table events add column if not exists task_id uuid;
+
 -- 宽松 RLS：个人项目可后续改用 auth.uid() 加固
 alter table profiles enable row level security;
 alter table core_tasks enable row level security;
@@ -83,6 +107,7 @@ alter table tasks enable row level security;
 alter table day_logs enable row level security;
 alter table events enable row level security;
 alter table schedule enable row level security;
+alter table app_state enable row level security;
 
 drop policy if exists "anon_all_profiles" on profiles;
 drop policy if exists "anon_all_core_tasks" on core_tasks;
@@ -90,6 +115,7 @@ drop policy if exists "anon_all_tasks" on tasks;
 drop policy if exists "anon_all_day_logs" on day_logs;
 drop policy if exists "anon_all_events" on events;
 drop policy if exists "anon_all_schedule" on schedule;
+drop policy if exists "anon_all_app_state" on app_state;
 
 create policy "anon_all_profiles" on profiles for all using (true) with check (true);
 create policy "anon_all_core_tasks" on core_tasks for all using (true) with check (true);
@@ -97,3 +123,4 @@ create policy "anon_all_tasks" on tasks for all using (true) with check (true);
 create policy "anon_all_day_logs" on day_logs for all using (true) with check (true);
 create policy "anon_all_events" on events for all using (true) with check (true);
 create policy "anon_all_schedule" on schedule for all using (true) with check (true);
+create policy "anon_all_app_state" on app_state for all using (true) with check (true);

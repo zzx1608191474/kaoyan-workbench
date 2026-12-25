@@ -13,20 +13,38 @@ WB.engine.sync = {
     try {
       const remote = await window.api.supabasePull(cfg);
       const firstSync = !WB.state.meta.lastSyncAt;
+      let changed = false;
       if (firstSync && this._remoteHasData(remote)) {
         this._adoptRemote(remote);
+        changed = true;
       } else {
+        const before = JSON.stringify({
+          profile: WB.state.profile, coreTasks: WB.state.coreTasks, tasks: WB.state.tasks,
+          dayLogs: WB.state.dayLogs, events: WB.state.events, schedule: WB.state.schedule,
+          study: WB.state.study, planningChat: WB.state.planningChat, plannedDates: WB.state.meta.plannedDates
+        });
         const toPush = this._merge(remote);
+        const after = JSON.stringify({
+          profile: WB.state.profile, coreTasks: WB.state.coreTasks, tasks: WB.state.tasks,
+          dayLogs: WB.state.dayLogs, events: WB.state.events, schedule: WB.state.schedule,
+          study: WB.state.study, planningChat: WB.state.planningChat, plannedDates: WB.state.meta.plannedDates
+        });
+        changed = before !== after;
         await this._push(cfg, toPush);
       }
       WB.state.meta.lastSyncAt = WB.now();
       WB._syncState = 'online';
+      WB.updateSyncStatus();
+      // 避免后台同步打断正在输入文本框/总结/OCR 的用户
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      const typing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      if (changed && !typing) WB.commit();
+      else WB.save();
     } catch (err) {
       WB._syncState = 'error';
       console.error('sync error:', err && err.message);
+      WB.updateSyncStatus();
     }
-    WB.updateSyncStatus();
-    WB.commit();
   },
 
   _remoteHasData(remote) {
@@ -34,7 +52,8 @@ WB.engine.sync = {
       (remote.tasks && remote.tasks.length) ||
       (remote.day_logs && remote.day_logs.length) ||
       (remote.events && remote.events.length) ||
-      (remote.core_tasks && remote.core_tasks.length)
+      (remote.core_tasks && remote.core_tasks.length) ||
+      (remote.app_state && remote.app_state.length)
     ));
   },
 
@@ -47,6 +66,33 @@ WB.engine.sync = {
     if (remote.day_logs) st.dayLogs = remote.day_logs.map(MAPS.dayLogs.toLocal);
     if (remote.events) st.events = remote.events.map(MAPS.events.toLocal);
     if (remote.schedule) st.schedule = remote.schedule.map(MAPS.schedule.toLocal);
+    if (Array.isArray(remote.app_state)) {
+      for (const row of remote.app_state) this._applyAppStateRow(row);
+    }
+    WB.engine.study.ensureDefaults();
+  },
+
+  _applyAppStateRow(row) {
+    if (!row || !row.key) return;
+    if (row.key === 'study' && row.value && typeof row.value === 'object') WB.state.study = row.value;
+    else if (row.key === 'planningChat' && Array.isArray(row.value)) WB.state.planningChat = row.value;
+    else if (row.key === 'plannedDates' && row.value && typeof row.value === 'object') {
+      WB.state.meta.plannedDates = row.value;
+    }
+    else if (row.key === 'planningSummary' && typeof row.value === 'string') {
+      WB.state.meta.planningSummary = row.value;
+    }
+  },
+
+  _localAppStateRows() {
+    const st = WB.state;
+    const stamps = st.meta.syncStamps || {};
+    return [
+      { key: 'study', value: st.study || {}, updatedAt: stamps.study || 0 },
+      { key: 'planningChat', value: Array.isArray(st.planningChat) ? st.planningChat : [], updatedAt: stamps.planningChat || 0 },
+      { key: 'plannedDates', value: st.meta.plannedDates || {}, updatedAt: stamps.plannedDates || 0 },
+      { key: 'planningSummary', value: st.meta.planningSummary || '', updatedAt: stamps.planningSummary || 0 }
+    ];
   },
 
   // 常规合并：返回需要推送的行集合
@@ -73,6 +119,20 @@ WB.engine.sync = {
 
     const sc = this._mergeById(st.schedule, remote.schedule || [], MAPS.schedule);
     st.schedule = sc.local; toPush.schedule = sc.toPush;
+
+    const remoteAppState = new Map((remote.app_state || []).filter(r => r && r.key).map(r => [r.key, r]));
+    const appPush = [];
+    for (const localRow of this._localAppStateRows()) {
+      const r = remoteAppState.get(localRow.key);
+      if (!r || localRow.updatedAt >= (r.updated_at || 0)) {
+        appPush.push(localRow);
+      } else {
+        this._applyAppStateRow(r);
+        st.meta.syncStamps = { ...(st.meta.syncStamps || {}), [localRow.key]: r.updated_at || 0 };
+      }
+    }
+    toPush.app_state = appPush;
+    WB.engine.study.ensureDefaults();
 
     return toPush;
   },
@@ -123,7 +183,8 @@ WB.engine.sync = {
       tasks: (toPush.tasks || []).map(t => MAPS.tasks.toRemote(t, pid)),
       day_logs: (toPush.day_logs || []).map(l => MAPS.dayLogs.toRemote(l, pid)),
       events: (toPush.events || []).map(e => MAPS.events.toRemote(e, pid)),
-      schedule: (toPush.schedule || []).map(s => MAPS.schedule.toRemote(s, pid))
+      schedule: (toPush.schedule || []).map(s => MAPS.schedule.toRemote(s, pid)),
+      app_state: (toPush.app_state || []).map(a => MAPS.appState.toRemote(a, pid))
     };
     await window.api.supabasePush(cfg, rows);
   }
@@ -140,19 +201,23 @@ const MAPS = {
     toLocal: r => ({ id: r.id, title: r.title, category: r.category, estMin: r.est_min, priority: r.priority, updatedAt: r.updated_at || 0 })
   },
   tasks: {
-    toRemote: (t, pid) => ({ id: t.id, profile_id: pid, date: t.date, title: t.title, category: t.category, priority: t.priority, core_id: t.coreId, est_min: t.estMin, done: t.done, dropped: !!t.dropped, order: t.order || 0, updated_at: t.updatedAt || 0 }),
-    toLocal: r => ({ id: r.id, date: r.date, title: r.title, category: r.category, priority: r.priority, coreId: r.core_id, estMin: r.est_min, done: r.done, dropped: !!r.dropped, order: r.order || 0, updatedAt: r.updated_at || 0 })
+    toRemote: (t, pid) => ({ id: t.id, profile_id: pid, date: t.date, title: t.title, category: t.category, priority: t.priority, core_id: t.coreId || null, chapter_id: t.chapterId || null, chapter_stage: t.chapterStage || null, q_type: t.qType || null, difficulty: t.difficulty || null, est_min: t.estMin, actual_min: t.actualMin || 0, done: t.done, dropped: !!t.dropped, order: t.order || 0, updated_at: t.updatedAt || 0 }),
+    toLocal: r => ({ id: r.id, date: r.date, title: r.title, category: r.category, priority: r.priority, coreId: r.core_id || null, chapterId: r.chapter_id || undefined, chapterStage: r.chapter_stage || undefined, qType: r.q_type || undefined, difficulty: r.difficulty || undefined, estMin: r.est_min, actualMin: r.actual_min || 0, done: r.done, dropped: !!r.dropped, order: r.order || 0, updatedAt: r.updated_at || 0 })
   },
   dayLogs: {
     toRemote: (l, pid) => ({ id: l.id, profile_id: pid, date: l.date, summary: l.summary, rating: l.rating || 0, stats: l.stats || {}, updated_at: l.updatedAt || 0 }),
     toLocal: r => ({ id: r.id, date: r.date, summary: r.summary, rating: r.rating || 0, stats: r.stats || {}, updatedAt: r.updated_at || 0 })
   },
   events: {
-    toRemote: (e, pid) => ({ id: e.id, profile_id: pid, date: e.date, start: e.start, end: e.end, title: e.title, type: e.type, color: e.color, done: !!e.done, updated_at: e.updatedAt || 0 }),
-    toLocal: r => ({ id: r.id, date: r.date, start: r.start, end: r.end, title: r.title, type: r.type, color: r.color, done: !!r.done, updatedAt: r.updated_at || 0 })
+    toRemote: (e, pid) => ({ id: e.id, profile_id: pid, date: e.date, start: e.start, end: e.end, title: e.title, type: e.type, task_id: e.taskId || null, color: e.color, done: !!e.done, updated_at: e.updatedAt || 0 }),
+    toLocal: r => ({ id: r.id, date: r.date, start: r.start, end: r.end, title: r.title, type: r.type, taskId: r.task_id || undefined, color: r.color, done: !!r.done, updatedAt: r.updated_at || 0 })
   },
   schedule: {
     toRemote: (s, pid) => ({ id: s.id, profile_id: pid, weekday: s.weekday, start: s.start, end: s.end, name: s.name, updated_at: s.updatedAt || 0 }),
     toLocal: r => ({ id: r.id, weekday: r.weekday, start: r.start, end: r.end, name: r.name, updatedAt: r.updated_at || 0 })
+  },
+  appState: {
+    toRemote: (a, pid) => ({ key: a.key, profile_id: pid, value: a.value, updated_at: a.updatedAt || 0 }),
+    toLocal: r => ({ key: r.key, value: r.value, updatedAt: r.updated_at || 0 })
   }
 };

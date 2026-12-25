@@ -5,7 +5,8 @@
   "description": "考研备考工作台：按科目与备考阶段自动排每日任务、时间表、总结与 AI 智能规划（离线优先）",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "electron scripts/check-planning-chat.js && electron scripts/check-workbench.js"
   },
   "author": "you",
   "license": "MIT",

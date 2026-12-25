@@ -27,7 +27,10 @@ WB.views.profile = {
       </div>
 
       <div class="card">
-        <div class="card-title">🎯 当前目标</div>
+        <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <span>🎯 当前目标</span>
+          ${WB.examTrackBarHTML()}
+        </div>
         <div class="profile-goal">
           <div><span class="hint">目标院校</span><div>${WB.escape(p.targetSchool || '未填')}</div></div>
           <div><span class="hint">目标专业</span><div>${WB.escape(p.targetMajor || '未填')}</div></div>
@@ -59,6 +62,7 @@ WB.views.profile = {
       </div>
     `;
 
+    WB.bindExamTrackBar(el, () => this.render());
     document.getElementById('profile-save').onclick = () => this._save();
     document.getElementById('profile-replan').onclick = () => {
       this._save(false);

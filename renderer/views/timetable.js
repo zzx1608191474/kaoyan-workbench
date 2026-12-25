@@ -87,6 +87,7 @@ WB.views.timetable = {
         if (!e) return;
         e.done = !e.done;
         e.updatedAt = WB.now();
+        WB.syncTaskEventDone('event', e);
         WB.commit();
       };
     });
@@ -117,15 +118,17 @@ WB.views.timetable = {
   },
 
   _eventForm(date, existing) {
+    const isEdit = !!(existing && existing.id);
     const e = existing || { start: '09:00', end: '10:00', title: '', type: 'task' };
     WB.openModal(`
-      <h2>${existing ? '编辑' : '添加'}时间块 · ${date}</h2>
+      <h2>${isEdit ? '编辑' : '添加'}时间块 · ${date}</h2>
       <div class="sub">${e.type === 'emergency' ? '突发事件会优先保留，可触发 AI 重排其余安排' : '填写时间块信息'}</div>
       <div class="grid-2">
-        <div class="field"><label>开始时间</label><input type="time" class="input" id="ev-start" value="${WB.escape(e.start)}"></div>
-        <div class="field"><label>结束时间</label><input type="time" class="input" id="ev-end" value="${WB.escape(e.end)}"></div>
+        <div class="field"><label>开始时间</label><input type="time" class="input" id="ev-start" value="${WB.escape(e.start || '09:00')}"></div>
+        <div class="field"><label>结束时间</label><input type="time" class="input" id="ev-end" value="${WB.escape(e.end || '10:00')}"></div>
       </div>
-      <div class="field"><label>标题</label><input type="text" class="input" id="ev-title" value="${WB.escape(e.title)}" placeholder="例如：数学基础课"></div>
+      <div class="hint conflict-warn" id="ev-conflict" hidden></div>
+      <div class="field"><label>标题</label><input type="text" class="input" id="ev-title" value="${WB.escape(e.title || '')}" placeholder="例如：数学基础课"></div>
       <div class="field"><label>类型</label>
         <select class="select" id="ev-type">
           ${['task', 'break', 'emergency', 'other'].map(t => `<option value="${t}" ${e.type === t ? 'selected' : ''}>${{ task: '学习', break: '休息', emergency: '突发事件', other: '其他' }[t]}</option>`).join('')}
@@ -136,6 +139,34 @@ WB.views.timetable = {
         <button class="btn btn-primary" id="ev-save">保存</button>
       </div>
     `);
+
+    const findConflicts = (start, end) => {
+      if (!start || !end || start >= end) return [];
+      const dayEvents = WB.getEvents(date).filter(ev => !isEdit || ev.id !== existing.id);
+      const list = dayEvents.filter(ev => start < ev.end && ev.start < end)
+        .map(ev => `${ev.start}-${ev.end} ${ev.title}`);
+      for (const c of WB.classesFor(date)) {
+        if (start < c.end && c.start < end && !dayEvents.some(ev => ev.start === c.start && ev.end === c.end)) {
+          list.push(`${c.start}-${c.end} ${c.name || '课程'}`);
+        }
+      }
+      return list;
+    };
+    const updateConflict = () => {
+      const box = document.getElementById('ev-conflict');
+      const conflicts = findConflicts(document.getElementById('ev-start').value, document.getElementById('ev-end').value);
+      if (conflicts.length) {
+        box.textContent = '⚠️ 与现有安排时间重叠：' + conflicts.slice(0, 3).join('、') + (conflicts.length > 3 ? ` 等 ${conflicts.length} 项` : '');
+        box.hidden = false;
+      } else {
+        box.hidden = true;
+      }
+      return conflicts;
+    };
+    document.getElementById('ev-start').oninput = updateConflict;
+    document.getElementById('ev-end').oninput = updateConflict;
+    updateConflict();
+
     document.getElementById('ev-cancel').onclick = WB.closeModal;
     document.getElementById('ev-save').onclick = () => {
       const start = document.getElementById('ev-start').value;
@@ -145,9 +176,13 @@ WB.views.timetable = {
       if (!title) { WB.toast('请填写标题', true); return; }
       if (!start || !end) { WB.toast('请填写时间', true); return; }
       if (start >= end) { WB.toast('结束时间需晚于开始时间', true); return; }
+      const conflicts = findConflicts(start, end);
+      if (conflicts.length && !confirm(`与以下安排时间重叠：\n${conflicts.join('\n')}\n\n仍要保存吗？`)) {
+        return;
+      }
 
       const now = WB.now();
-      if (existing) {
+      if (isEdit) {
         Object.assign(existing, { start, end, title, type, updatedAt: now });
       } else {
         WB.state.events.push({ id: WB.uid(), date, start, end, title, type, color: null, done: false, updatedAt: now });

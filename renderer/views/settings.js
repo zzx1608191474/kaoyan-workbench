@@ -1,8 +1,8 @@
 // 设置视图：云同步（Supabase）、AI（DeepSeek）配置引导 + 数据备份
 WB.views.settings = {
   // 建表 SQL（与 supabase/schema.sql 保持一致，供「复制」按钮使用）
-  SCHEMA_SQL: `-- 考研工作台 · Supabase 建表脚本
--- 使用方法：登录 Supabase 控制台 → 你的项目 → SQL Editor → 粘贴全部内容 → Run
+  SCHEMA_SQL: `-- 学习工作台 · Supabase 建表脚本
+-- 使用方法：登录 Supabase 控制台 → 你的项目 → SQL Editor → 粘贴本文件全部内容 → Run
 
 create table if not exists profiles (
   id uuid primary key,
@@ -11,6 +11,8 @@ create table if not exists profiles (
   target_major text,
   target_score int default 0,
   subjects jsonb,
+  scores jsonb,
+  weak_points jsonb,
   daily_minutes int default 180,
   exam_date text,
   rest_day int default 7,
@@ -22,7 +24,7 @@ create table if not exists core_tasks (
   profile_id uuid,
   title text,
   category text,
-  est_min int default 45,
+  est_min int default 60,
   priority int default 1,
   updated_at bigint default 0
 );
@@ -34,8 +36,13 @@ create table if not exists tasks (
   title text,
   category text,
   priority int default 1,
-  core_id uuid,
-  est_min int default 45,
+  core_id text,
+  chapter_id text,
+  chapter_stage text,
+  q_type text,
+  difficulty text,
+  est_min int default 60,
+  actual_min int default 0,
   done boolean default false,
   dropped boolean default false,
   "order" int default 0,
@@ -60,6 +67,7 @@ create table if not exists events (
   "end" text,
   title text,
   type text,
+  task_id uuid,
   color text,
   done boolean default false,
   updated_at bigint default 0
@@ -75,12 +83,30 @@ create table if not exists schedule (
   updated_at bigint default 0
 );
 
+create table if not exists app_state (
+  key text primary key,
+  profile_id uuid,
+  value jsonb,
+  updated_at bigint default 0
+);
+
+alter table profiles add column if not exists scores jsonb;
+alter table profiles add column if not exists weak_points jsonb;
+alter table tasks alter column core_id type text using core_id::text;
+alter table tasks add column if not exists chapter_id text;
+alter table tasks add column if not exists chapter_stage text;
+alter table tasks add column if not exists q_type text;
+alter table tasks add column if not exists difficulty text;
+alter table tasks add column if not exists actual_min int default 0;
+alter table events add column if not exists task_id uuid;
+
 alter table profiles enable row level security;
 alter table core_tasks enable row level security;
 alter table tasks enable row level security;
 alter table day_logs enable row level security;
 alter table events enable row level security;
 alter table schedule enable row level security;
+alter table app_state enable row level security;
 
 drop policy if exists "anon_all_profiles" on profiles;
 drop policy if exists "anon_all_core_tasks" on core_tasks;
@@ -88,13 +114,15 @@ drop policy if exists "anon_all_tasks" on tasks;
 drop policy if exists "anon_all_day_logs" on day_logs;
 drop policy if exists "anon_all_events" on events;
 drop policy if exists "anon_all_schedule" on schedule;
+drop policy if exists "anon_all_app_state" on app_state;
 
 create policy "anon_all_profiles" on profiles for all using (true) with check (true);
 create policy "anon_all_core_tasks" on core_tasks for all using (true) with check (true);
 create policy "anon_all_tasks" on tasks for all using (true) with check (true);
 create policy "anon_all_day_logs" on day_logs for all using (true) with check (true);
 create policy "anon_all_events" on events for all using (true) with check (true);
-create policy "anon_all_schedule" on schedule for all using (true) with check (true);`,
+create policy "anon_all_schedule" on schedule for all using (true) with check (true);
+create policy "anon_all_app_state" on app_state for all using (true) with check (true);`,
 
   render() {
     const s = WB.state.settings;
@@ -137,13 +165,14 @@ create policy "anon_all_schedule" on schedule for all using (true) with check (t
         <div class="card-title">🤖 AI 智能规划（DeepSeek） <span class="badge ${aiOK ? 'ok' : 'no'}">${aiOK ? '已配置' : '未配置'}</span></div>
         <div class="setup-step"><span class="n">1</span><span class="s">到 <a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer">platform.deepseek.com</a> 注册，创建一个 API Key。</span></div>
         <div class="setup-step"><span class="n">2</span><span class="s">把 API Key 填到下面，点「测试 AI」确认能连上。</span></div>
-        <div class="setup-step"><span class="n">3</span><span class="s">之后在「今日」页点「✨ 重新规划明日」就会用 AI 智能规划（不配也能用规则自动规划）。</span></div>
+        <div class="setup-step"><span class="n">3</span><span class="s">保存后，可以在这里或「今日 → 重新规划明日」打开对话，聊完再生成计划。</span></div>
         <div class="field"><label>接口地址（baseUrl）</label><input type="text" class="input" id="ai-base" value="${WB.escape(ai.baseUrl || 'https://api.deepseek.com')}"></div>
         <div class="field"><label>模型</label><input type="text" class="input" id="ai-model" value="${WB.escape(ai.model || 'deepseek-chat')}"></div>
         <div class="field"><label>API Key</label><input type="password" class="input" id="ai-key" value="${WB.escape(ai.apiKey)}" placeholder="sk-..."></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary" id="btn-save-ai">保存</button>
           <button class="btn" id="btn-test-ai">测试 AI</button>
+          <button class="btn" id="btn-ai-planning-chat" ${aiOK ? '' : 'disabled'}>打开 AI 规划对话</button>
         </div>
       </div>
 
@@ -191,6 +220,10 @@ create policy "anon_all_schedule" on schedule for all using (true) with check (t
       WB.toast('AI 配置已保存');
     };
 
+    document.getElementById('btn-ai-planning-chat').onclick = () => {
+      WB.engine.ai.planAndPreview(WB.addDays(WB.today(), 1));
+    };
+
     document.getElementById('btn-test-ai').onclick = async () => {
       WB.state.settings.ai.baseUrl = document.getElementById('ai-base').value.trim() || 'https://api.deepseek.com';
       WB.state.settings.ai.model = document.getElementById('ai-model').value.trim() || 'deepseek-chat';
@@ -230,13 +263,22 @@ create policy "anon_all_schedule" on schedule for all using (true) with check (t
           const prevMeta = WB.state.meta;
           WB.state = data;
           WB.state.settings = data.settings || prevSettings;
-          WB.state.meta = data.meta || prevMeta;
+          WB.state.meta = { ...(prevMeta || {}), ...(data.meta || {}) };
+          WB.state.meta.plannedDates = WB.state.meta.plannedDates || {};
           WB.state.tasks = data.tasks || [];
           WB.state.dayLogs = data.dayLogs || [];
           WB.state.events = data.events || [];
           WB.state.coreTasks = data.coreTasks || [];
           WB.state.schedule = data.schedule || [];
+          WB.state.planningChat = Array.isArray(data.planningChat) ? data.planningChat : [];
+          WB.state.study = data.study && typeof data.study === 'object' ? data.study : {};
+          WB.engine.study.ensureDefaults();
+          WB.normalizeIds();
+          WB.markSyncStamp('study');
+          WB.markSyncStamp('planningChat');
+          WB.markSyncStamp('plannedDates');
           WB.save(true);
+          WB.updateBrandSub();
           WB.commit();
           WB.toast('数据导入成功');
         } catch (err) {

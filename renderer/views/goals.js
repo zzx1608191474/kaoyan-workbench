@@ -3,6 +3,8 @@ WB.views.goals = {
   render() {
     const p = WB.state.profile || {};
     const sub = p.subjects || {};
+    const study = WB.engine.study;
+    const settings = study.settings();
     const el = document.getElementById('view-goals');
     const phase = WB.engine.tasks.phaseFor(WB.today());
     const active = WB.engine.tasks.activeSubjects(phase);
@@ -63,6 +65,39 @@ WB.views.goals = {
         <div class="hint">每天约 ${p.dailyMinutes || 180} 分钟，按「科目 + 阶段」自动排任务，做完就休息。</div>
       </div>
 
+      <div class="card">
+        <div class="card-title">备考开始、教材与分科目标</div>
+        <div class="grid-2">
+          <div class="field"><label for="study-start">正式开始日期</label><input type="date" class="input" id="study-start" value="${WB.escape(settings.startDate || '2026-12-13')}"></div>
+          <div class="field"><label for="study-light">开始前每日上限（分钟）</label><input type="number" class="input" id="study-light" min="15" max="600" value="${settings.lightMinutes || 160}"></div>
+          <div class="field"><label for="study-day-end">时间表最晚结束</label><input type="time" class="input" id="study-day-end" value="${WB.escape(settings.dayEnd || '21:00')}"><div class="hint">排时间表时学习块不会超过这个时间</div></div>
+          <div class="field"><label for="study-math-book">数学教材</label><input class="input" id="study-math-book" maxlength="100" value="${WB.escape(settings.mathBook || '武忠祥')}"></div>
+          <div class="field"><label for="study-major-book">专业课教材</label><input class="input" id="study-major-book" maxlength="100" value="${WB.escape(settings.majorBook || '王道 408')}"></div>
+          <div class="field"><label for="study-politics">政治开始日期</label><input type="date" class="input" id="study-politics" value="${WB.escape(settings.politicsStart || '2027-07-01')}"><div class="hint">留空则从强化阶段开始</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label for="study-lunch-start">午休开始</label><input type="time" class="input" id="study-lunch-start" value="${WB.escape(settings.lunchStart || '12:00')}"></div>
+          <div class="field"><label for="study-lunch-end">午休结束</label><input type="time" class="input" id="study-lunch-end" value="${WB.escape(settings.lunchEnd || '13:30')}"></div>
+          <div class="field"><label for="study-dinner-start">晚饭开始</label><input type="time" class="input" id="study-dinner-start" value="${WB.escape(settings.dinnerStart || '18:00')}"></div>
+          <div class="field"><label for="study-dinner-end">晚饭结束</label><input type="time" class="input" id="study-dinner-end" value="${WB.escape(settings.dinnerEnd || '19:00')}"></div>
+        </div>
+        <div class="field">
+          <label>各科时长权重（留空则按备考阶段默认比例分配）</label>
+          <div class="grid-2">
+            ${study.subjects.map(subject => `
+              <div class="field" style="margin-bottom:6px"><label for="study-weight-${subject}">${subject}权重</label>
+                <input type="number" class="input" id="study-weight-${subject}" min="1" max="100" step="1" placeholder="默认"
+                  value="${WB.escape(settings.subjectWeights?.[subject] ?? '')}"></div>`).join('')}
+          </div>
+        </div>
+        <div class="grid-2">
+          ${study.subjects.map(subject => `
+            <div class="field"><label for="study-target-${subject}">${subject}目标分</label>
+              <input type="number" class="input" id="study-target-${subject}" min="0" max="${study.marks[subject]}"
+                value="${WB.escape(settings.scoreTargets?.[subject] ?? '')}"></div>`).join('')}
+        </div>
+      </div>
+
       <div style="display:flex;gap:10px;justify-content:flex-end">
         <button class="btn" id="g-replan">✨ 重新规划明日</button>
         <button class="btn btn-primary" id="g-save">保存</button>
@@ -75,6 +110,10 @@ WB.views.goals = {
 
   _save() {
     const val = id => document.getElementById(id).value;
+    const study = WB.engine.study;
+    const numbers = ['study-light', ...study.subjects.map(subject => 'study-target-' + subject), ...study.subjects.map(subject => 'study-weight-' + subject)];
+    if (numbers.some(id => !document.getElementById(id).reportValidity())) return;
+
     const p = WB.state.profile || (WB.state.profile = {});
     p.name = val('g-name').trim() || '同学';
     p.targetSchool = val('g-school').trim();
@@ -90,6 +129,29 @@ WB.views.goals = {
     p.examDate = exam || (new Date().getFullYear() + 2) + '-12-20';
     p.restDay = parseInt(val('g-restday'), 10) || 7;
     p.updatedAt = WB.now();
+    const lunchStart = val('study-lunch-start') || '12:00';
+    const lunchEnd = val('study-lunch-end') || '13:30';
+    const dinnerStart = val('study-dinner-start') || '18:00';
+    const dinnerEnd = val('study-dinner-end') || '19:00';
+    if (lunchStart >= lunchEnd) return WB.toast('午休结束时间需晚于开始时间', true);
+    if (dinnerStart >= dinnerEnd) return WB.toast('晚饭结束时间需晚于开始时间', true);
+    study.data().settings = {
+      startDate: val('study-start'), lightMinutes: Number(val('study-light')) || 60,
+      dayEnd: val('study-day-end') || '21:00',
+      lunchStart, lunchEnd, dinnerStart, dinnerEnd,
+      mathBook: val('study-math-book').trim(), majorBook: val('study-major-book').trim(),
+      politicsStart: val('study-politics'),
+      subjectWeights: Object.fromEntries(study.subjects.map(subject => {
+        const w = val('study-weight-' + subject);
+        return [subject, w === '' ? '' : Number(w)];
+      })),
+      scoreTargets: Object.fromEntries(study.subjects.map(subject => {
+        const score = val('study-target-' + subject);
+        return [subject, score === '' ? '' : Number(score)];
+      }))
+    };
+    WB.markSyncStamp('study');
+    WB.updateBrandSub();
     WB.commit();
     WB.toast('已保存，明天的任务会按新目标调整');
   }

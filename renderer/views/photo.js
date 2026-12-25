@@ -56,14 +56,36 @@ WB.views.photo = (function () {
     video.srcObject = null;
   }
 
-  function setImage(dataUrl) {
-    S.image = dataUrl;
+  function shrinkImage(dataUrl, maxEdge = 1800) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h || Math.max(w, h) <= maxEdge) { resolve(dataUrl); return; }
+        const ratio = maxEdge / Math.max(w, h);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * ratio);
+        canvas.height = Math.round(h * ratio);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  async function setImage(dataUrl) {
+    const processed = await shrinkImage(dataUrl);
+    S.image = processed;
     const img = document.getElementById('photo-img');
-    img.src = dataUrl;
-    img.hidden = false;
-    document.getElementById('photo-empty').hidden = true;
-    document.getElementById('photo-capture').hidden = true;
-    const v = document.getElementById('photo-video'); v.hidden = true;
+    if (img) { img.src = processed; img.hidden = false; }
+    const empty = document.getElementById('photo-empty');
+    if (empty) empty.hidden = true;
+    const cap = document.getElementById('photo-capture');
+    if (cap) cap.hidden = true;
+    const v = document.getElementById('photo-video');
+    if (v) v.hidden = true;
   }
 
   function onFile(e) {
@@ -168,12 +190,21 @@ WB.views.photo = (function () {
     if (!r || !r.weakPoints || !r.weakPoints.length) return;
     const p = WB.state.profile || (WB.state.profile = {});
     const cur = p.weakPoints || [];
-    const merged = [];
-    new Set(cur.concat(r.weakPoints)).forEach(x => merged.push(x));
-    p.weakPoints = merged;
+    p.weakPoints = [...new Set(cur.concat(r.weakPoints))];
     p.updatedAt = WB.now();
+    const syncToday = document.getElementById('photo-weak-today');
+    const alsoWeak = syncToday ? syncToday.checked : true;
+    if (alsoWeak) {
+      const today = WB.today();
+      const study = WB.engine.study.data();
+      const weakByDate = study.weakByDate || (study.weakByDate = {});
+      const prefix = WB.engine.study.subjects.includes(r.subject) ? r.subject + '：' : '';
+      const tagged = r.weakPoints.map(w => /^(数学|英语|政治|专业课)：/.test(w) ? w : prefix + w);
+      weakByDate[today] = [...new Set((weakByDate[today] || []).concat(tagged))];
+      WB.markSyncStamp('study');
+    }
     WB.commit();
-    WB.toast('薄弱项已保存到「👤 资料」');
+    WB.toast(alsoWeak ? '已保存到「资料」并记入今日卡点' : '薄弱项已保存到「👤 资料」');
     WB.refresh();
   }
 
@@ -211,7 +242,8 @@ WB.views.photo = (function () {
         <div class="card">
           <div class="card-title">🗺️ 后续复习路线</div>
           <ol class="step-list">${roadmap}</ol>
-          <div style="margin-top:12px"><button class="btn btn-primary" id="photo-save-weak">💾 保存薄弱项到资料</button></div>
+          <label class="photo-sync-weak"><input type="checkbox" id="photo-weak-today" checked> 同时记入今日卡点（参与周复盘与加练推荐）</label>
+          <div style="margin-top:10px"><button class="btn btn-primary" id="photo-save-weak">💾 保存薄弱项到资料</button></div>
         </div>`;
     }
     return '';
@@ -277,6 +309,7 @@ WB.views.photo = (function () {
     document.getElementById('photo-capture').onclick = capture;
     document.getElementById('photo-file').onchange = onFile;
     document.getElementById('photo-ocr').onclick = runOCR;
+    document.getElementById('photo-text').oninput = (e) => { S.text = e.target.value; };
     document.getElementById('photo-subject').onchange = (e) => { S.subject = e.target.value; };
     document.getElementById('photo-run').onclick = S.mode === 'questions' ? recommend : analyze;
     img.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; WB.refresh(); });

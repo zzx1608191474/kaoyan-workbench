@@ -1,10 +1,20 @@
 // 应用入口：初始化、首次引导（注册时按用户情况定制）、导航、同步调度
 (function () {
-  // 全局错误可视化：任何报错都显示在顶部红色横幅，不再静默卡死
+  // 全局错误可视化：任何报错都显示在顶部红色横幅，支持手动关闭
   function showError(msg) {
     const el = document.getElementById('error-banner');
     if (!el) return;
-    el.textContent = '⚠️ ' + msg;
+    el.innerHTML = '';
+    const txt = document.createElement('span');
+    txt.textContent = '⚠️ ' + msg;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'error-banner-close';
+    close.textContent = '×';
+    close.title = '关闭提示';
+    close.onclick = () => { el.hidden = true; };
+    el.appendChild(txt);
+    el.appendChild(close);
     el.hidden = false;
   }
   window.addEventListener('error', (e) => {
@@ -19,6 +29,8 @@
   async function init() {
     WB._syncState = 'offline';
     await WB.load();
+    const loadWarning = window.api.storeLastWarning ? await window.api.storeLastWarning() : '';
+    if (loadWarning) showError(loadWarning);
     if (!WB.state.profile) await showOnboarding();
 
     WB.engine.tasks.ensureSeeded();
@@ -28,10 +40,7 @@
     WB.renderView(WB._openSettingsAfterInit ? 'settings' : 'today');
     console.log('[考研工作台] 初始化完成');
 
-    const p = WB.state.profile;
-    const phase = WB.engine.tasks.phaseFor(WB.today());
-    document.getElementById('brand-sub').textContent =
-      (p && (p.targetSchool || p.name)) + ' · ' + phase + '阶段';
+    WB.updateBrandSub();
 
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => WB.renderView(btn.dataset.view));
