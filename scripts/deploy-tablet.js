@@ -19,10 +19,12 @@ function bumpSwCacheVersion() {
 }
 
 function run(cmd, args, opts = {}) {
-  const res = spawnSync(cmd, args, {
+  const actualCmd = process.platform === 'win32' && cmd === 'npm' ? 'cmd.exe' : cmd;
+  const actualArgs = process.platform === 'win32' && cmd === 'npm' ? ['/c', 'npm', ...args] : args;
+  const res = spawnSync(actualCmd, actualArgs, {
     cwd: ROOT,
     stdio: 'inherit',
-    shell: process.platform === 'win32' && cmd === 'npm',
+    shell: false,
     ...opts
   });
   if (res.status !== 0) {

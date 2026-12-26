@@ -1,5 +1,5 @@
 // Service Worker：缓存应用外壳，让 Android 平板在无网络（图书馆/自习室）时也能打开使用
-const CACHE_NAME = 'kaoyan-workbench-20261226062000';
+const CACHE_NAME = 'kaoyan-workbench-20261226063416';
 const APP_SHELL = [
   './',
   './index.html',

@@ -156,9 +156,15 @@ WB.cleanupInactivePolitics = function () {
       task.updatedAt = WB.now();
     }
   });
-  WB.state.events = WB.state.events.filter(event => event.date < today || event.type !== 'task'
-    || !isInactivePolitics(event.date)
-    || (!politics.has(event.title) && !/政治/.test(event.title)));
+  const removedEventIds = [];
+  WB.state.events = WB.state.events.filter(event => {
+    const keep = event.date < today || event.type !== 'task'
+      || !isInactivePolitics(event.date)
+      || (!politics.has(event.title) && !/政治/.test(event.title));
+    if (!keep && event.id) removedEventIds.push(event.id);
+    return keep;
+  });
+  if (removedEventIds.length) WB.trackDeletedEvent(removedEventIds);
 };
 
 WB.syncTaskEventDone = function (source, item) {
