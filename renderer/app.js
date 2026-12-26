@@ -50,12 +50,32 @@
     if (WB.engine.sync.isConfigured()) {
       setTimeout(() => WB.engine.sync.syncNow(), 800);
       setInterval(() => WB.engine.sync.syncNow(), 60 * 1000);
+      // 平板切回前台或恢复联网时立刻同步一次，不必干等 60 秒
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && WB.engine.sync.isConfigured()) {
+          WB.engine.sync.syncNow();
+        }
+      });
+      window.addEventListener('online', () => {
+        if (WB.engine.sync.isConfigured()) WB.engine.sync.syncNow();
+      });
     }
     window.addEventListener('beforeunload', () => WB.save(true));
 
-    // Web / Android PWA 模式下注册 Service Worker，支持离线打开
+    // Web / Android PWA 模式下注册 Service Worker，支持离线打开并自动检查新版
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // 每次切回前台检查是否有新版前端
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+      }).catch((err) => {
         console.warn('[sw] register failed:', err && err.message);
       });
     }

@@ -1,9 +1,22 @@
 // 一键更新安卓平板版：自动跑测试 → 自动走系统代理 → 提交并推送到 GitHub Pages
+const fs = require('node:fs');
 const { execFileSync, spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const PAGES_URL = 'https://zzx1608191474.github.io/kaoyan-workbench/';
+
+function bumpSwCacheVersion() {
+  const swPath = path.join(ROOT, 'sw.js');
+  if (!fs.existsSync(swPath)) return;
+  const content = fs.readFileSync(swPath, 'utf8');
+  const nextVer = 'kaoyan-workbench-' + new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  const updated = content.replace(/const CACHE_NAME = '[^']+';/, `const CACHE_NAME = '${nextVer}';`);
+  if (updated !== content) {
+    fs.writeFileSync(swPath, updated, 'utf8');
+    console.log('已更新 Service Worker 缓存版本：' + nextVer);
+  }
+}
 
 function run(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, {
@@ -54,6 +67,7 @@ try {
   console.log('\n=== 2/3 检查并提交改动 ===');
   const status = execFileSync('git', ['status', '--short'], { cwd: ROOT, encoding: 'utf8' }).trim();
   if (status) {
+    bumpSwCacheVersion();
     console.log(status);
     const customMsg = process.argv.slice(2).join(' ').trim();
     const msg = customMsg || `chore: update tablet (${nowStamp()})`;
