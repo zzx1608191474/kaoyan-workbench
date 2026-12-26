@@ -374,25 +374,29 @@ WB.engine.tasks = {
       WB.markSyncStamp('plannedDates');
       const done = WB.getActiveTasks(date).filter(t => t.done);
       const doneIds = new Set(done.map(t => t.id));
-      const tasks = done.concat(plan.tasks.filter(t => !doneIds.has(t.id)));
-      st.tasks = st.tasks.filter(t => t.date !== date);
-      st.tasks = st.tasks.concat(tasks.map(t => ({
+      const nextTasks = done.concat(plan.tasks.filter(t => !doneIds.has(t.id))).map(t => ({
         ...t,
         id: t.id || WB.uid(), date, title: t.title, category: t.category || '其他',
         priority: t.priority || 2, coreId: t.coreId || null, estMin: t.estMin || 60,
         actualMin: t.actualMin || 0,
         chapterId: t.chapterId, chapterStage: t.chapterStage, difficulty: t.difficulty || 'easy', done: !!t.done, dropped: false,
         order: t.order || 0, updatedAt: now
-      })));
+      }));
+      const keepIds = new Set(nextTasks.map(t => t.id));
+      // 用软删除（dropped: true）保留被替换的旧任务墓碑，防止云同步把旧任务重新拉回来造成重复
+      const oldDayTasks = st.tasks.filter(t => t.date === date);
+      const tombstones = oldDayTasks
+        .filter(t => !keepIds.has(t.id))
+        .map(t => t.dropped ? t : { ...t, dropped: true, updatedAt: now });
+      st.tasks = st.tasks.filter(t => t.date !== date).concat(nextTasks, tombstones);
     }
 
     if (Array.isArray(plan.events)) {
       const activeTasks = WB.getActiveTasks(date);
-      const protectedEvents = WB.getEvents(date).filter(e => e.done || ['emergency', 'other', 'class'].includes(e.type));
-      const events = protectedEvents.concat(plan.events.filter(e => !protectedEvents.some(p =>
-        (p.id && p.id === e.id) || (p.start === e.start && p.end === e.end && p.title === e.title))));
-      st.events = st.events.filter(e => e.date !== date);
-      st.events = st.events.concat(events.map(e => {
+      const prevEvents = WB.getEvents(date);
+      const protectedEvents = prevEvents.filter(e => e.done || ['emergency', 'other', 'class'].includes(e.type));
+      const nextEvents = protectedEvents.concat(plan.events.filter(e => !protectedEvents.some(p =>
+        (p.id && p.id === e.id) || (p.start === e.start && p.end === e.end && p.title === e.title)))).map(e => {
         const matchedTask = !e.taskId && e.type === 'task'
           ? activeTasks.find(t => t.title === e.title)
           : null;
@@ -401,7 +405,11 @@ WB.engine.tasks = {
           title: e.title || '', type: e.type || 'task', taskId: e.taskId || matchedTask?.id || undefined,
           color: e.color || null, done: !!e.done, updatedAt: now
         };
-      }));
+      });
+      const keepEventIds = new Set(nextEvents.map(e => e.id));
+      const removedEventIds = prevEvents.filter(e => e.id && !keepEventIds.has(e.id)).map(e => e.id);
+      if (removedEventIds.length) WB.trackDeletedEvent(removedEventIds);
+      st.events = st.events.filter(e => e.date !== date).concat(nextEvents);
     }
 
     if (commit) WB.commit();

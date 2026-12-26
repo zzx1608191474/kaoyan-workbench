@@ -336,6 +336,29 @@ ipcMain.handle('supabase:push', async (e, { config, rows }) => {
   return true;
 });
 
+// Supabase 删除（按主键批量删除，用于清除已被替换或移除的 events / schedule）
+ipcMain.handle('supabase:delete', async (e, { config, table, ids }) => {
+  const { url, anonKey } = config;
+  if (!url || !anonKey) throw new Error('未配置 Supabase');
+  if (!['events', 'schedule'].includes(table)) throw new Error('不支持删除该表：' + table);
+  const cleanIds = (Array.isArray(ids) ? ids : []).filter(id => /^[0-9a-f-]{36}$/i.test(String(id || '')));
+  if (!cleanIds.length) return true;
+  const base = url.replace(/\/+$/, '');
+  const headers = supabaseHeaders(anonKey);
+  for (let i = 0; i < cleanIds.length; i += 50) {
+    const chunk = cleanIds.slice(i, i + 50);
+    const res = await fetch(base + '/rest/v1/' + table + '?id=in.(' + chunk.join(',') + ')', {
+      method: 'DELETE',
+      headers
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error('删除 ' + table + ' 失败 ' + res.status + ': ' + text.slice(0, 200));
+    }
+  }
+  return true;
+});
+
 // 系统通知
 ipcMain.on('notify', (e, { title, body }) => {
   if (Notification.isSupported()) {

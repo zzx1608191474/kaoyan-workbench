@@ -334,8 +334,12 @@ WB.views.today = {
 
     el.querySelectorAll('[data-del]').forEach(btn => {
       btn.onclick = () => {
-        WB.state.tasks = WB.state.tasks.filter(x => x.id !== btn.dataset.del);
-        WB.commit();
+        const t = WB.state.tasks.find(x => x.id === btn.dataset.del);
+        if (t) {
+          t.dropped = true;
+          t.updatedAt = WB.now();
+          WB.commit();
+        }
       };
     });
 

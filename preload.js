@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   aiChat: (config, messages, format) => ipcRenderer.invoke('ai:chat', { config, messages, format }),
   supabasePull: (config) => ipcRenderer.invoke('supabase:pull', config),
   supabasePush: (config, rows) => ipcRenderer.invoke('supabase:push', { config, rows }),
+  supabaseDelete: (config, table, ids) => ipcRenderer.invoke('supabase:delete', { config, table, ids }),
   notify: (title, body) => ipcRenderer.send('notify', { title, body }),
   // OCR：识别图片文字，onProgress 收到 { status, progress }
   ocrRecognize: (imageDataUrl, onProgress) => {

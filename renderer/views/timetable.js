@@ -101,6 +101,7 @@ WB.views.timetable = {
 
     el.querySelectorAll('[data-del]').forEach(btn => {
       btn.onclick = () => {
+        WB.trackDeletedEvent(btn.dataset.del);
         WB.state.events = WB.state.events.filter(x => x.id !== btn.dataset.del);
         WB.commit();
       };
@@ -108,6 +109,7 @@ WB.views.timetable = {
 
     el.querySelectorAll('[data-cls-del]').forEach(btn => {
       btn.onclick = () => {
+        WB.trackDeletedSchedule(btn.dataset.clsDel);
         WB.state.schedule = WB.state.schedule.filter(c => c.id !== btn.dataset.clsDel);
         WB.commit();
       };

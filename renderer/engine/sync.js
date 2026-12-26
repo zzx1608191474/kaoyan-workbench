@@ -32,6 +32,12 @@ WB.engine.sync = {
         });
         changed = before !== after;
         await this._push(cfg, toPush);
+        if (window.api.supabaseDelete) {
+          const delEvents = Array.isArray(WB.state.meta.deletedEventIds) ? WB.state.meta.deletedEventIds : [];
+          const delSchedule = Array.isArray(WB.state.meta.deletedScheduleIds) ? WB.state.meta.deletedScheduleIds : [];
+          if (delEvents.length) await window.api.supabaseDelete(cfg, 'events', delEvents);
+          if (delSchedule.length) await window.api.supabaseDelete(cfg, 'schedule', delSchedule);
+        }
       }
       WB.state.meta.lastSyncAt = WB.now();
       WB._syncState = 'online';
@@ -85,6 +91,14 @@ WB.engine.sync = {
     else if (row.key === 'planningSummary' && typeof row.value === 'string') {
       WB.state.meta.planningSummary = row.value;
     }
+    else if (row.key === 'deletedEventIds' && Array.isArray(row.value)) {
+      const merged = new Set([...(WB.state.meta.deletedEventIds || []), ...row.value]);
+      WB.state.meta.deletedEventIds = [...merged].slice(-500);
+    }
+    else if (row.key === 'deletedScheduleIds' && Array.isArray(row.value)) {
+      const merged = new Set([...(WB.state.meta.deletedScheduleIds || []), ...row.value]);
+      WB.state.meta.deletedScheduleIds = [...merged].slice(-500);
+    }
   },
 
   _localAppStateRows() {
@@ -94,7 +108,9 @@ WB.engine.sync = {
       { key: 'study', value: st.study || {}, updatedAt: stamps.study || 0 },
       { key: 'planningChat', value: Array.isArray(st.planningChat) ? st.planningChat : [], updatedAt: stamps.planningChat || 0 },
       { key: 'plannedDates', value: st.meta.plannedDates || {}, updatedAt: stamps.plannedDates || 0 },
-      { key: 'planningSummary', value: st.meta.planningSummary || '', updatedAt: stamps.planningSummary || 0 }
+      { key: 'planningSummary', value: st.meta.planningSummary || '', updatedAt: stamps.planningSummary || 0 },
+      { key: 'deletedEventIds', value: Array.isArray(st.meta.deletedEventIds) ? st.meta.deletedEventIds : [], updatedAt: stamps.deletedEventIds || 0 },
+      { key: 'deletedScheduleIds', value: Array.isArray(st.meta.deletedScheduleIds) ? st.meta.deletedScheduleIds : [], updatedAt: stamps.deletedScheduleIds || 0 }
     ];
   },
 
@@ -102,6 +118,31 @@ WB.engine.sync = {
   _merge(remote) {
     const st = WB.state;
     const toPush = {};
+
+    // 先合并 app_state，确保远端删除墓碑在合并 events/schedule 前已生效
+    const remoteAppState = new Map((remote.app_state || []).filter(r => r && r.key).map(r => [r.key, r]));
+    const appPush = [];
+    for (const localRow of this._localAppStateRows()) {
+      const r = remoteAppState.get(localRow.key);
+      if (localRow.key === 'deletedEventIds' || localRow.key === 'deletedScheduleIds') {
+        const union = [...new Set([...(Array.isArray(localRow.value) ? localRow.value : []), ...(r && Array.isArray(r.value) ? r.value : [])])].slice(-500);
+        st.meta[localRow.key] = union;
+        if (!r || union.length !== (r.value || []).length || localRow.updatedAt > (r.updated_at || 0)) {
+          appPush.push({ key: localRow.key, value: union, updatedAt: Math.max(localRow.updatedAt, r?.updated_at || 0) });
+        }
+        continue;
+      }
+      if (!r || localRow.updatedAt >= (r.updated_at || 0)) {
+        appPush.push(localRow);
+      } else {
+        this._applyAppStateRow(r);
+        st.meta.syncStamps = { ...(st.meta.syncStamps || {}), [localRow.key]: r.updated_at || 0 };
+      }
+    }
+    toPush.app_state = appPush;
+
+    const deletedEvents = new Set(st.meta.deletedEventIds || []);
+    const deletedSchedule = new Set(st.meta.deletedScheduleIds || []);
 
     const pr = this._mergeProfile(remote.profiles || []);
     st.profile = pr.profile;
@@ -117,24 +158,12 @@ WB.engine.sync = {
     const l = this._mergeById(st.dayLogs, remote.day_logs || [], MAPS.dayLogs);
     st.dayLogs = l.local; toPush.day_logs = l.toPush;
 
-    const e = this._mergeById(st.events, remote.events || [], MAPS.events);
+    const e = this._mergeById(st.events, remote.events || [], MAPS.events, deletedEvents);
     st.events = e.local; toPush.events = e.toPush;
 
-    const sc = this._mergeById(st.schedule, remote.schedule || [], MAPS.schedule);
+    const sc = this._mergeById(st.schedule, remote.schedule || [], MAPS.schedule, deletedSchedule);
     st.schedule = sc.local; toPush.schedule = sc.toPush;
 
-    const remoteAppState = new Map((remote.app_state || []).filter(r => r && r.key).map(r => [r.key, r]));
-    const appPush = [];
-    for (const localRow of this._localAppStateRows()) {
-      const r = remoteAppState.get(localRow.key);
-      if (!r || localRow.updatedAt >= (r.updated_at || 0)) {
-        appPush.push(localRow);
-      } else {
-        this._applyAppStateRow(r);
-        st.meta.syncStamps = { ...(st.meta.syncStamps || {}), [localRow.key]: r.updated_at || 0 };
-      }
-    }
-    toPush.app_state = appPush;
     WB.engine.study.ensureDefaults();
 
     return toPush;
@@ -162,12 +191,14 @@ WB.engine.sync = {
     return { local: localArr, toPush: localArr };
   },
 
-  // id 级 last-write-wins 合并
-  _mergeById(localArr, remoteArr, map) {
-    const remoteMap = new Map(remoteArr.map(r => [r.id, r]));
+  // id 级 last-write-wins 合并（跳过已被明确删除的墓碑 ID）
+  _mergeById(localArr, remoteArr, map, deletedSet) {
+    const isDeleted = id => !!(deletedSet && deletedSet.has(id));
+    const remoteMap = new Map(remoteArr.filter(r => r && !isDeleted(r.id)).map(r => [r.id, r]));
     const local = [];
     const toPush = [];
     for (const item of localArr) {
+      if (isDeleted(item.id)) continue;
       const r = remoteMap.get(item.id);
       if (!r) { local.push(item); toPush.push(item); }
       else if ((item.updatedAt || 0) >= (r.updated_at || 0)) { local.push(item); toPush.push(item); }

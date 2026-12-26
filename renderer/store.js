@@ -99,6 +99,24 @@ WB.markSyncStamp = function (key) {
   WB.state.meta.syncStamps[key] = WB.now();
 };
 
+WB.trackDeletedIds = function (metaKey, ids) {
+  if (!WB.state) return;
+  WB.state.meta = WB.state.meta || {};
+  const list = Array.isArray(WB.state.meta[metaKey]) ? WB.state.meta[metaKey] : [];
+  const next = new Set(list);
+  let added = false;
+  for (const id of (Array.isArray(ids) ? ids : [ids])) {
+    if (id && !next.has(id)) { next.add(id); added = true; }
+  }
+  if (!added) return;
+  // 保留最近 500 条删除记录，防止 app_state 无限膨胀
+  WB.state.meta[metaKey] = [...next].slice(-500);
+  WB.markSyncStamp(metaKey);
+};
+
+WB.trackDeletedEvent = function (ids) { WB.trackDeletedIds('deletedEventIds', ids); };
+WB.trackDeletedSchedule = function (ids) { WB.trackDeletedIds('deletedScheduleIds', ids); };
+
 WB.normalizeIds = function () {
   const st = WB.state;
   const now = WB.now();

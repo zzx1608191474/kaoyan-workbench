@@ -277,6 +277,30 @@ if (process.type === 'renderer') {
       // Sync fields include actual_min and chapter_stage
       const remoteTask = WB.engine.sync._merge({ tasks: [], events: [], day_logs: [], schedule: [], profiles: [], core_tasks: [], app_state: [] });
       assert(remoteTask.app_state.some(a => a.key === 'study'), 'Sync missing study app_state');
+
+      // Tombstone sync regression: applyPlan must soft-delete replaced tasks & track removed events so sync never resurrects duplicates
+      const rd = '2099-03-01';
+      const oldTaskId = '11111111-1111-4111-8111-222222222221';
+      const oldEvId = '11111111-1111-4111-8111-333333333331';
+      WB.state.tasks.push({ id: oldTaskId, date: rd, title: '旧任务', category: '数学', estMin: 60, done: false, dropped: false, updatedAt: 100 });
+      WB.state.events.push({ id: oldEvId, date: rd, start: '09:00', end: '10:00', title: '旧任务', type: 'task', done: false, updatedAt: 100 });
+      WB.engine.tasks.applyPlan({
+        date: rd,
+        tasks: [{ id: '11111111-1111-4111-8111-222222222222', date: rd, title: '新任务', category: '数学', estMin: 90, done: false }],
+        events: [{ id: '11111111-1111-4111-8111-333333333332', date: rd, start: '09:00', end: '10:30', title: '新任务', type: 'task', done: false }]
+      }, false);
+      const tombTask = WB.state.tasks.find(t => t.id === oldTaskId);
+      assert(tombTask && tombTask.dropped === true && tombTask.updatedAt > 100, 'Replaced task was not kept as dropped tombstone');
+      assert((WB.state.meta.deletedEventIds || []).includes(oldEvId), 'Removed event id was not tracked in deletedEventIds');
+      const afterMerge = WB.engine.sync._merge({
+        tasks: [{ id: oldTaskId, date: rd, title: '旧任务', category: '数学', priority: 1, est_min: 60, done: false, dropped: false, updated_at: 100 }],
+        events: [{ id: oldEvId, date: rd, start: '09:00', end: '10:00', title: '旧任务', type: 'task', done: false, updated_at: 100 }],
+        day_logs: [], schedule: [], profiles: [], core_tasks: [], app_state: []
+      });
+      assert(WB.getActiveTasks(rd).length === 1 && WB.getActiveTasks(rd)[0].title === '新任务', 'Sync resurrected replaced task');
+      assert(!WB.getEvents(rd).some(e => e.id === oldEvId), 'Sync resurrected deleted event');
+      assert(afterMerge.tasks.some(t => t.id === oldTaskId && t.dropped === true), 'Tombstone task not queued for push');
+
       assert(byId('error-banner').hidden, 'Unexpected error banner');
     }).toString()})()`);
 
